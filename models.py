@@ -1,4 +1,5 @@
 import enum
+
 import cv2
 import numpy as np
 
@@ -6,8 +7,10 @@ import numpy as np
 class Capture:
     def __init__(self, capture: cv2.VideoCapture):
         self.cap = capture
-        self.doubleclicked_color = []
-        self.center_draw = []
+        self.doubleclicked_color = None
+        self.width = int(capture.get(cv2.CAP_PROP_FRAME_WIDTH))
+        self.height = int(capture.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        self.draw_frame = np.zeros((self.height, self.width), np.uint8)
         
     @staticmethod
     def createBinaryMask(object_color: np.ndarray, frame):
@@ -35,11 +38,11 @@ class Capture:
         return self.cap
 
     def clean_cap(self):
-        self.center_draw = []
+        self.draw_frame = np.zeros((self.height, self.width), np.uint8)
 
     def findObjectColor(self, event, x: int, y: int, flags, params):
         if event == cv2.EVENT_LBUTTONDBLCLK:
-            self.doubleclicked_color.append(params[y,x])
+            self.doubleclicked_color = params[y,x]
 
     @staticmethod
     def get_contour(mask):
@@ -53,6 +56,7 @@ class Capture:
 
     def processing_web(self):
         capture = self.get_capture()
+        
         if not capture.isOpened():
             raise ConnectionError("Не удалось получить доступ к веб-камере")
         while True:
@@ -60,19 +64,19 @@ class Capture:
             if not ret:
                 print("Доступ к веб-камере завершен")
                 break
-            
+
             key = cv2.waitKey(1) & 0xFF
             if key==ord('q'):
                 break
             if key==ord('c') or key==ord('C'):
                 self.clean_cap()
-            if len(self.doubleclicked_color) != 0:
-                mask = self.createBinaryMask(self.doubleclicked_color[-1], frame)
-                center_x, center_y = self.get_contour(mask)
-                self.center_draw.append([center_x, center_y])
 
-            for x,y in self.center_draw:
-                cv2.circle(frame, (x,y), 15, (255,255,255), -1)
+            
+            if self.doubleclicked_color is not None:
+                mask = self.createBinaryMask(self.doubleclicked_color, frame)
+                center_x, center_y = self.get_contour(mask)
+                cv2.circle(self.draw_frame, (center_x, center_y), 3, (255,255,255), -1)
+                frame = cv2.bitwise_or(frame, self.draw_frame)
             cv2.imshow("Web-camera", frame)
             cv2.setMouseCallback("Web-camera", self.findObjectColor, frame)
         cv2.destroyAllWindows()
