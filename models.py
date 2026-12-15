@@ -1,5 +1,3 @@
-import enum
-
 import cv2
 import numpy as np
 
@@ -19,18 +17,18 @@ class Capture:
         hsv_color = cv2.cvtColor(pixel_array, cv2.COLOR_BGR2HSV)
         hue = hsv_color[0,0,0]
         frame_hsv = cv2.cvtColor(frame, cv2.COLOR_BGR2HSV)
-        frame_hsv = cv2.GaussianBlur(frame_hsv, (15,15), 0)
+        frame_hsv = cv2.GaussianBlur(frame_hsv, (25,25), 0)
         if hue < 16 or hue > 164:
             mask = cv2.bitwise_or(
-                cv2.inRange(frame_hsv, np.array([0,100,100]), np.array([15,255,255])),
-                cv2.inRange(frame_hsv, np.array([165,100,100]),np.array([179,255,255]))
+                cv2.inRange(frame_hsv, np.array([0,70,70]), np.array([15,200, 200])),
+                cv2.inRange(frame_hsv, np.array([165,70,70]),np.array([179,200,200]))
             )
         else: 
             hue-=15
             near_center = 30*(hue//30+1)
             print(near_center)
-            mask = cv2.inRange(frame_hsv, np.array([near_center-15, 100,100]), np.array([near_center+15, 255, 255]))
-            mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((15,15)))
+            mask = cv2.inRange(frame_hsv, np.array([near_center-7, 70, 70]), np.array([near_center+8, 200, 200]))
+        mask = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, np.ones((35,35), np.uint8))
         cv2.imshow("Binary", mask)
         return mask
 
@@ -43,6 +41,9 @@ class Capture:
     def findObjectColor(self, event, x: int, y: int, flags, params):
         if event == cv2.EVENT_LBUTTONDBLCLK:
             self.doubleclicked_color = params[y,x]
+            roi = params[y-15:y+15, x-15:x+15].copy()
+            roi = cv2.GaussianBlur(roi, (7,7), 0)
+            self.doubleclicked_color = roi[15, 15]
 
     @staticmethod
     def get_contour(mask):
@@ -71,11 +72,14 @@ class Capture:
             if key==ord('c') or key==ord('C'):
                 self.clean_cap()
 
-            
-            if self.doubleclicked_color is not None:
-                mask = self.createBinaryMask(self.doubleclicked_color, frame)
+            if self.doubleclicked_color is None:
+                cv2.putText(frame, "КЛИКНИТЕ НА ОСНОВНОЙ ЦВЕТ КИСТИ", (self.width//2 - 100, 40), cv2.FONT_HERSHEY_PLAIN, 1, (255,255,255), 1)
+            else:
+                brush = Brush(self.doubleclicked_color, (255,255,255))
+                mask = self.createBinaryMask(brush.selfcolor, frame)
                 center_x, center_y = self.get_contour(mask)
-                cv2.circle(self.draw_frame, (center_x, center_y), 3, (255,255,255), -1)
+                point = Point(brush, center_x, center_y, radius=2)
+                point.draw(self.draw_frame)
                 frame = cv2.bitwise_or(frame, self.draw_frame)
             cv2.imshow("Web-camera", frame)
             cv2.setMouseCallback("Web-camera", self.findObjectColor, frame)
@@ -83,13 +87,17 @@ class Capture:
         capture.release()
 
 class Brush:
-    def __init__(self, selfcolor, color2draw):
+    def __init__(self, selfcolor: tuple[int, int, int], color2draw: tuple[int, int, int]):
         self.selfcolor = selfcolor
         self.color2draw = color2draw
         self.size: int = 3
 
 
 class Point:
-    def __init__(self, brush: Brush, x: int, y: int):
+    def __init__(self, brush: Brush, x: int, y: int, radius: int):
         self.brush = brush
         self.center = (x,y)
+        self.radius = radius
+
+    def draw(self, draw):
+        cv2.circle(draw, self.center, self.radius, self.brush.color2draw, -1)
